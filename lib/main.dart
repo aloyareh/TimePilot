@@ -132,6 +132,7 @@ class _MainAppState extends ConsumerState<MainApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      scaffoldMessengerKey: rootMessengerKey,
       navigatorKey: rootNavigatorKey,
       theme: AppTheme.light,
       debugShowCheckedModeBanner: false,

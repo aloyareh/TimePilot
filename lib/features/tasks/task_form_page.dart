@@ -85,10 +85,21 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
     final picked = await showTimePicker(
       context: context,
       initialTime: _time ?? TimeOfDay.now(),
+      builder: (ctx, child) {
+        final mq = MediaQuery.of(ctx);
+        return MediaQuery(
+          data: mq.copyWith(
+            alwaysUse24HourFormat: true,
+            // Bug Flutter: skala font < ~0,86 membuat dialog mode ketik crash.
+            textScaler: mq.textScaler.clamp(minScaleFactor: 1.0),
+          ),
+          child: child!,
+        );
+      },
     );
     if (picked != null) setState(() => _time = picked);
   }
-
+  
   DateTime? _deadlineUtc(Client client) {
     final d = _date;
     final t = _time;

@@ -3,8 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
 import 'auth_controller.dart';
+import '../../core/navigation.dart';
 
 final _usernameRe = RegExp(r'^[a-z0-9_.]{3,30}$');
+
+void _showAuthSuccess(String text) {
+  rootMessengerKey.currentState
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+}
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -61,6 +68,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             name.isEmpty ? null : name,
           )
         : await ctrl.login(username, _password.text);
+    if (err == null) {
+      _showAuthSuccess(_register ? 'Akun berhasil dibuat.' : 'Berhasil masuk.');
+    }
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -76,6 +86,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final err = await ref
         .read(authControllerProvider.notifier)
         .loginWithBiometric();
+    if (err == null) _showAuthSuccess('Berhasil masuk.');
     if (!mounted) return;
     setState(() {
       _busy = false;
