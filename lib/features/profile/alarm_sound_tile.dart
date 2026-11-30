@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:get/get.dart';
 
 import '../../core/notifications/alarm_sound.dart';
 import '../../core/theme/app_theme.dart';
-import 'alarm_sound_provider.dart';
+import 'alarm_sound_controller.dart';
 
 enum _SoundAction { import, preview, reset }
 
 /// Baris pengaturan "Suara alarm" untuk halaman Profil.
-class AlarmSoundTile extends ConsumerStatefulWidget {
+class AlarmSoundTile extends StatefulWidget {
   const AlarmSoundTile({super.key});
 
   @override
-  ConsumerState<AlarmSoundTile> createState() => _AlarmSoundTileState();
+  State<AlarmSoundTile> createState() => _AlarmSoundTileState();
 }
 
-class _AlarmSoundTileState extends ConsumerState<AlarmSoundTile> {
+class _AlarmSoundTileState extends State<AlarmSoundTile> {
   @override
   void dispose() {
     AlarmSoundChannel.stopPreview().catchError((_) {});
@@ -24,14 +24,12 @@ class _AlarmSoundTileState extends ConsumerState<AlarmSoundTile> {
 
   Future<void> _onAction(_SoundAction action, AlarmSound? sound) async {
     final messenger = ScaffoldMessenger.of(context);
-    final notifier = ref.read(alarmSoundProvider.notifier);
+    final ctrl = Get.find<AlarmSoundController>();
     switch (action) {
       case _SoundAction.import:
-        final error = await notifier.importSound();
+        final error = await ctrl.importSound();
         messenger.showSnackBar(
-          SnackBar(
-            content: Text(error ?? 'Suara alarm diperbarui.'),
-          ),
+          SnackBar(content: Text(error ?? 'Suara alarm diperbarui.')),
         );
       case _SoundAction.preview:
         if (sound != null) {
@@ -44,7 +42,7 @@ class _AlarmSoundTileState extends ConsumerState<AlarmSoundTile> {
           }
         }
       case _SoundAction.reset:
-        await notifier.reset();
+        await ctrl.reset();
         messenger.showSnackBar(
           const SnackBar(content: Text('Kembali ke suara default.')),
         );
@@ -53,32 +51,38 @@ class _AlarmSoundTileState extends ConsumerState<AlarmSoundTile> {
 
   @override
   Widget build(BuildContext context) {
-    final sound = ref.watch(alarmSoundProvider).value;
-    return ListTile(
-      leading: const Icon(Icons.music_note_outlined, color: AppColors.navy),
-      title: const Text('Suara alarm'),
-      subtitle: Text(
-        sound?.name ?? 'Default',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: PopupMenuButton<_SoundAction>(
-        onSelected: (a) => _onAction(a, sound),
-        itemBuilder: (_) => [
-          const PopupMenuItem(
-            value: _SoundAction.import,
-            child: Text('Impor dari file'),
-          ),
-          if (sound != null) ...const [
-            PopupMenuItem(value: _SoundAction.preview, child: Text('Pratinjau')),
-            PopupMenuItem(
-              value: _SoundAction.reset,
-              child: Text('Kembali ke default'),
+    final ctrl = Get.find<AlarmSoundController>();
+    return Obx(() {
+      final sound = ctrl.sound.value;
+      return ListTile(
+        leading: const Icon(Icons.music_note_outlined, color: AppColors.navy),
+        title: const Text('Suara alarm'),
+        subtitle: Text(
+          sound?.name ?? 'Default',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: PopupMenuButton<_SoundAction>(
+          onSelected: (a) => _onAction(a, sound),
+          itemBuilder: (_) => [
+            const PopupMenuItem(
+              value: _SoundAction.import,
+              child: Text('Impor dari file'),
             ),
+            if (sound != null) ...const [
+              PopupMenuItem(
+                value: _SoundAction.preview,
+                child: Text('Pratinjau'),
+              ),
+              PopupMenuItem(
+                value: _SoundAction.reset,
+                child: Text('Kembali ke default'),
+              ),
+            ],
           ],
-        ],
-      ),
-      onTap: () => _onAction(_SoundAction.import, sound),
-    );
+        ),
+        onTap: () => _onAction(_SoundAction.import, sound),
+      );
+    });
   }
 }

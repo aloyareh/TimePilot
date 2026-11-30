@@ -1,24 +1,25 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:get/get.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/currency/currency_controller.dart';
 import '../../core/currency/currency_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/time/time_service.dart';
 import '../../data/local/models/client.dart';
-import '../tasks/task_providers.dart';
+import 'profile_controller.dart';
 
-class ClientFormDialog extends ConsumerStatefulWidget {
+class ClientFormDialog extends StatefulWidget {
   const ClientFormDialog({super.key, this.initial, this.homeZone});
 
   final Client? initial;
   final String? homeZone;
 
   @override
-  ConsumerState<ClientFormDialog> createState() => _ClientFormDialogState();
+  State<ClientFormDialog> createState() => _ClientFormDialogState();
 }
 
-class _ClientFormDialogState extends ConsumerState<ClientFormDialog> {
+class _ClientFormDialogState extends State<ClientFormDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _rate;
@@ -51,11 +52,9 @@ class _ClientFormDialogState extends ConsumerState<ClientFormDialog> {
       double.tryParse(_rate.text.trim().replaceAll(',', '.'));
 
   void _submit() {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
-    Navigator.of(context).pop(
-      Client(
+    if (!_formKey.currentState!.validate()) return;
+    Get.back(
+      result: Client(
         id: widget.initial?.id ?? const Uuid().v4(),
         name: _name.text.trim(),
         timezoneId: _zone,
@@ -70,50 +69,55 @@ class _ClientFormDialogState extends ConsumerState<ClientFormDialog> {
 
   Widget _preview() {
     final theme = Theme.of(context);
-    final home = _zoneOrDefault(widget.homeZone ?? ref.watch(homeZoneProvider));
-    final dual = TimeService.dual(
-      DateTime.now().toUtc(),
-      homeZone: home,
-      clientZone: _zone,
-    );
-    final rates = ref.watch(ratesProvider).value;
-    final rate = _rateValue;
-    String? money;
-    if (rates != null &&
-        rate != null &&
-        rate > 0 &&
-        _currency != Currencies.idr) {
-      final idr = rates.convert(rate, _currency, Currencies.idr);
-      money = '\u2248 ${formatMoney(idr, Currencies.idr)} / jam';
-    }
+    final profileCtrl = Get.find<ProfileController>();
+    final currencyCtrl = Get.find<CurrencyController>();
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.s12),
-      decoration: BoxDecoration(
-        color: AppColors.blue.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(AppRadius.r16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.public, size: 16, color: AppColors.blue),
-              const SizedBox(width: AppSpacing.s8),
-              Text('Sekarang', style: theme.textTheme.labelMedium),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.s8),
-          Text('Klien: ${dual.client}', style: theme.textTheme.bodyMedium),
-          Text('Kamu:  ${dual.home}', style: theme.textTheme.bodyMedium),
-          if (money != null) ...[
+    return Obx(() {
+      final home = _zoneOrDefault(widget.homeZone ?? profileCtrl.homeZone);
+      final dual = TimeService.dual(
+        DateTime.now().toUtc(),
+        homeZone: home,
+        clientZone: _zone,
+      );
+      final rates = currencyCtrl.rates.value;
+      final rate = _rateValue;
+      String? money;
+      if (rates != null &&
+          rate != null &&
+          rate > 0 &&
+          _currency != Currencies.idr) {
+        final idr = rates.convert(rate, _currency, Currencies.idr);
+        money = '\u2248 ${formatMoney(idr, Currencies.idr)} / jam';
+      }
+
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(AppSpacing.s12),
+        decoration: BoxDecoration(
+          color: AppColors.blue.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(AppRadius.r16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.public, size: 16, color: AppColors.blue),
+                const SizedBox(width: AppSpacing.s8),
+                Text('Sekarang', style: theme.textTheme.labelMedium),
+              ],
+            ),
             const SizedBox(height: AppSpacing.s8),
-            Text(money, style: theme.textTheme.titleSmall),
+            Text('Klien: ${dual.client}', style: theme.textTheme.bodyMedium),
+            Text('Kamu:  ${dual.home}', style: theme.textTheme.bodyMedium),
+            if (money != null) ...[
+              const SizedBox(height: AppSpacing.s8),
+              Text(money, style: theme.textTheme.titleSmall),
+            ],
           ],
-        ],
-      ),
-    );
+        ),
+      );
+    });
   }
 
   @override
@@ -211,7 +215,7 @@ class _ClientFormDialogState extends ConsumerState<ClientFormDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => Get.back<void>(),
           child: const Text('Batal'),
         ),
         FilledButton(

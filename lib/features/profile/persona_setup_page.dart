@@ -1,31 +1,33 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:get/get.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/time/time_service.dart';
 import '../auth/auth_controller.dart';
 import 'client_list_section.dart';
-import 'profile_providers.dart';
+import 'profile_controller.dart';
 
-class PersonaSetupPage extends ConsumerStatefulWidget {
+class PersonaSetupPage extends StatefulWidget {
   const PersonaSetupPage({super.key, required this.onboarding});
 
   final bool onboarding;
 
   @override
-  ConsumerState<PersonaSetupPage> createState() => _PersonaSetupPageState();
+  State<PersonaSetupPage> createState() => _PersonaSetupPageState();
 }
 
-class _PersonaSetupPageState extends ConsumerState<PersonaSetupPage> {
+class _PersonaSetupPageState extends State<PersonaSetupPage> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _role;
   late String _homeZone;
   bool _saving = false;
 
+  ProfileController get _profileCtrl => Get.find<ProfileController>();
+
   @override
   void initState() {
     super.initState();
-    final p = ref.read(profileProvider);
+    final p = _profileCtrl.profile.value;
     _role = TextEditingController(text: p?.role ?? '');
     _homeZone = p?.homeTimezone ?? AppZones.wib;
   }
@@ -37,21 +39,16 @@ class _PersonaSetupPageState extends ConsumerState<PersonaSetupPage> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+    if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
-      await ref
-          .read(profileProvider.notifier)
-          .save(role: _role.text, homeTimezone: _homeZone);
-      if (!mounted) {
-        return;
-      }
+      await _profileCtrl.save(role: _role.text, homeTimezone: _homeZone);
+      if (!mounted) return;
       if (!widget.onboarding) {
-        Navigator.of(context).pop();
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Persona disimpan.')));
+        Get.back<void>();
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Persona disimpan.')));
       }
     } finally {
       if (mounted) {
@@ -146,8 +143,7 @@ class _PersonaSetupPageState extends ConsumerState<PersonaSetupPage> {
           actions: [
             if (onboarding)
               TextButton(
-                onPressed: () =>
-                    ref.read(authControllerProvider.notifier).logout(),
+                onPressed: () => Get.find<AuthController>().logout(),
                 style: TextButton.styleFrom(foregroundColor: AppColors.error),
                 child: const Text('Keluar'),
               ),

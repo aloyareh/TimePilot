@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:time_pilot/data/local/models/client.dart';
 import 'package:time_pilot/data/local/models/work_session.dart';
-import 'package:time_pilot/features/earnings/earnings_providers.dart';
+import 'package:time_pilot/features/earnings/earnings_controller.dart';
 
 WorkSession _s(String id, String clientId, int secs, int late, {bool ended = true, bool deleted = false}) =>
     WorkSession(

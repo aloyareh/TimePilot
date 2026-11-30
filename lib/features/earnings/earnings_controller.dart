@@ -1,13 +1,14 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:get/get.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 
 import '../../data/local/hive_boxes.dart';
 import '../../data/local/models/client.dart';
 import '../../data/local/models/task.dart';
 import '../../data/local/models/work_session.dart';
-import '../profile/profile_providers.dart';
+import '../../data/repositories/work_session_repository.dart';
+import '../auth/auth_controller.dart';
+import '../session/session_controller.dart';
 import '../session/session_money.dart';
-import '../session/session_providers.dart';
 
 /// Ringkasan pendapatan satu klien (PBI-20). Angka dalam mata uang klien.
 class ClientEarnings {
@@ -35,9 +36,6 @@ class ClientEarnings {
 }
 
 /// Fungsi murni: mengelompokkan sesi SELESAI per klien dan menjumlahkan uangnya.
-/// Setiap sesi dihitung sendiri (denda per sesi, bersih tidak negatif per sesi),
-/// jadi satu sesi yang sangat terlambat tidak mengurangi sesi lain.
-/// Klien yang tidak ditemukan dihitung dengan tarif 0.
 List<ClientEarnings> buildEarnings(
   List<WorkSession> sessions,
   Map<String, Client> clients,
@@ -84,23 +82,46 @@ List<ClientEarnings> buildEarnings(
   return out;
 }
 
-/// Pendapatan pengguna yang sedang login. Sesi diturunkan kepemilikannya dari
-/// tugasnya (WorkSession belum punya ownerId). Kotak Hive dibaca langsung agar
-/// tugas dan klien yang sudah dihapus (soft delete) tetap terhitung.
-final earningsProvider = Provider<List<ClientEarnings>>((ref) {
-  final uid = ref.watch(currentUserIdProvider);
-  ref.watch(sessionProvider); // hitung ulang saat sesi selesai
-  if (uid == null) return const [];
-  final tasks = Hive.box<Task>(HiveBoxes.tasks);
-  final clientBox = Hive.box<Client>(HiveBoxes.clients);
-  final sessions = ref
-      .read(workSessionRepositoryProvider)
-      .getAll()
-      .where((s) => s.endedAtUtc != null && tasks.get(s.taskId)?.ownerId == uid)
-      .toList();
-  final clients = {
-    for (final c in clientBox.values)
-      if (c.ownerId == uid) c.id: c,
-  };
-  return buildEarnings(sessions, clients);
-});
+/// Controller GetX untuk menghitung ringkasan pendapatan dari data lokal Hive.
+class EarningsController extends GetxController {
+  EarningsController({
+    WorkSessionRepository? sessionRepository,
+    AuthController? auth,
+    SessionController? session,
+  }) : _sessionRepo = sessionRepository ?? Get.find<WorkSessionRepository>(),
+       _auth = auth ?? Get.find<AuthController>(),
+       _session = session ?? Get.find<SessionController>();
+
+  final WorkSessionRepository _sessionRepo;
+  final AuthController _auth;
+  final SessionController _session;
+
+  final rows = <ClientEarnings>[].obs;
+
+  @override
+  void onInit() {
+    super.onInit();
+    reload();
+    ever(_auth.user, (_) => reload());
+    ever(_session.sessionRevision, (_) => reload());
+  }
+
+  void reload() {
+    final uid = _auth.currentUserId;
+    if (uid == null) {
+      rows.clear();
+      return;
+    }
+    final tasks = Hive.box<Task>(HiveBoxes.tasks);
+    final clientBox = Hive.box<Client>(HiveBoxes.clients);
+    final sessions = _sessionRepo
+        .getAll()
+        .where((s) => s.endedAtUtc != null && tasks.get(s.taskId)?.ownerId == uid)
+        .toList();
+    final clients = {
+      for (final c in clientBox.values)
+        if (c.ownerId == uid) c.id: c,
+    };
+    rows.assignAll(buildEarnings(sessions, clients));
+  }
+}

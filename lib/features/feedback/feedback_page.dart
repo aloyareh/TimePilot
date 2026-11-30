@@ -1,23 +1,17 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:get/get.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../data/local/models/feedback_entry.dart';
-import '../../data/repositories/feedback_repository.dart';
 import '../profile/profile_avatar.dart';
-import 'feedback_photo_provider.dart';
-import 'feedback_providers.dart';
+import 'feedback_controller.dart';
 
-class FeedbackPage extends ConsumerWidget {
+class FeedbackPage extends StatelessWidget {
   const FeedbackPage({super.key});
 
-  Future<void> _confirmDelete(
-    BuildContext context,
-    WidgetRef ref,
-    FeedbackEntry entry,
-  ) async {
+  Future<void> _confirmDelete(BuildContext context, FeedbackEntry entry) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -25,7 +19,7 @@ class FeedbackPage extends ConsumerWidget {
         content: const Text('Pesan ini akan dihapus untuk semua pengguna.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
+            onPressed: () => Get.back(result: false),
             child: const Text('Batal'),
           ),
           FilledButton(
@@ -33,25 +27,23 @@ class FeedbackPage extends ConsumerWidget {
               backgroundColor: AppColors.error,
               minimumSize: const Size(96, 44),
             ),
-            onPressed: () => Navigator.of(ctx).pop(true),
+            onPressed: () => Get.back(result: true),
             child: const Text('Hapus'),
           ),
         ],
       ),
     );
     if (ok != true) return;
-    final error = await ref
-        .read(feedbackListProvider.notifier)
-        .delete(entry.id);
+    final error = await Get.find<FeedbackController>().delete(entry.id);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(error ?? 'Pesan dihapus.')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(error ?? 'Pesan dihapus.')),
+    );
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final list = ref.watch(feedbackListProvider);
-    final photos = ref.watch(feedbackPhotosProvider).value ?? const <String, Uint8List>{};
+  Widget build(BuildContext context) {
+    final ctrl = Get.find<FeedbackController>();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Kesan Pesan')),
@@ -61,49 +53,56 @@ class FeedbackPage extends ConsumerWidget {
         label: const Text('Tulis'),
       ),
       body: RefreshIndicator(
-        onRefresh: () => ref.read(feedbackListProvider.notifier).refresh(),
-        child: list.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => _Message(
-            icon: Icons.cloud_off_outlined,
-            text: e is FeedbackException ? e.message : 'Gagal memuat pesan.',
-            action: FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size(160, 48)),
-              onPressed: () => ref.invalidate(feedbackListProvider),
-              child: const Text('Coba lagi'),
-            ),
-          ),
-          data: (items) {
-            if (items.isEmpty) {
-              return const _Message(
-                icon: Icons.rate_review_outlined,
-                text: 'Belum ada kesan & pesan.\nJadilah yang pertama menulis!',
-              );
-            }
-            return ListView.separated(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.s16,
-                AppSpacing.s16,
-                AppSpacing.s16,
-                96,
+        onRefresh: ctrl.refreshList,
+        child: Obx(() {
+          final isLoading = ctrl.isLoading.value && ctrl.entries.isEmpty;
+          final error = ctrl.error.value;
+          final items = ctrl.entries;
+          final photos = ctrl.photos;
+
+          if (isLoading) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (error != null && items.isEmpty) {
+            return _Message(
+              icon: Icons.cloud_off_outlined,
+              text: error,
+              action: FilledButton(
+                style: FilledButton.styleFrom(minimumSize: const Size(160, 48)),
+                onPressed: ctrl.refreshList,
+                child: const Text('Coba lagi'),
               ),
-              itemCount: items.length + 1,
-              separatorBuilder: (_, _) =>
-                  const SizedBox(height: AppSpacing.s12),
-              itemBuilder: (context, i) {
-                if (i == 0) return const _FeedbackIntro();
-                final entry = items[i - 1];
-                return _FeedbackCard(
-                  entry: entry,
-                  photo: photos[entry.id],
-                  onEdit: () => showFeedbackForm(context, existing: entry),
-                  onDelete: () => _confirmDelete(context, ref, entry),
-                );
-              },
             );
-          },
-        ),
+          }
+          if (items.isEmpty) {
+            return const _Message(
+              icon: Icons.rate_review_outlined,
+              text: 'Belum ada kesan & pesan.\nJadilah yang pertama menulis!',
+            );
+          }
+          return ListView.separated(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.s16,
+              AppSpacing.s16,
+              AppSpacing.s16,
+              96,
+            ),
+            itemCount: items.length + 1,
+            separatorBuilder: (_, _) =>
+                const SizedBox(height: AppSpacing.s12),
+            itemBuilder: (context, i) {
+              if (i == 0) return const _FeedbackIntro();
+              final entry = items[i - 1];
+              return _FeedbackCard(
+                entry: entry,
+                photo: photos[entry.id],
+                onEdit: () => showFeedbackForm(context, existing: entry),
+                onDelete: () => _confirmDelete(context, entry),
+              );
+            },
+          );
+        }),
       ),
     );
   }
@@ -168,7 +167,6 @@ class _FeedbackCard extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
-  /// Satu bagian isi kartu: garis warna di kiri, judul kecil, lalu teks.
   Widget _block(
     ThemeData theme, {
     required String label,
@@ -233,8 +231,6 @@ class _FeedbackCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              // Kartu milikmu memakai foto lokal; kartu orang lain memakai
-              // thumbnail dari server, atau inisial bila belum punya foto.
               if (entry.isMine)
                 const ProfileAvatar(radius: 20)
               else
@@ -322,16 +318,16 @@ Future<void> showFeedbackForm(BuildContext context, {FeedbackEntry? existing}) {
   );
 }
 
-class _FeedbackFormSheet extends ConsumerStatefulWidget {
+class _FeedbackFormSheet extends StatefulWidget {
   const _FeedbackFormSheet({this.existing});
 
   final FeedbackEntry? existing;
 
   @override
-  ConsumerState<_FeedbackFormSheet> createState() => _FeedbackFormSheetState();
+  State<_FeedbackFormSheet> createState() => _FeedbackFormSheetState();
 }
 
-class _FeedbackFormSheetState extends ConsumerState<_FeedbackFormSheet> {
+class _FeedbackFormSheetState extends State<_FeedbackFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final _impression = TextEditingController(
     text: widget.existing?.impression,
@@ -355,14 +351,14 @@ class _FeedbackFormSheetState extends ConsumerState<_FeedbackFormSheet> {
       _submitting = true;
       _error = null;
     });
-    final notifier = ref.read(feedbackListProvider.notifier);
+    final ctrl = Get.find<FeedbackController>();
     final error = _isEdit
-        ? await notifier.edit(
+        ? await ctrl.edit(
             widget.existing!.id,
             _impression.text,
             _message.text,
           )
-        : await notifier.create(_impression.text, _message.text);
+        : await ctrl.create(_impression.text, _message.text);
     if (!mounted) return;
     if (error != null) {
       setState(() {
@@ -372,7 +368,7 @@ class _FeedbackFormSheetState extends ConsumerState<_FeedbackFormSheet> {
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
-    Navigator.of(context).pop();
+    Get.back<void>();
     messenger.showSnackBar(
       SnackBar(
         content: Text(_isEdit ? 'Pesan diperbarui.' : 'Pesan terkirim.'),

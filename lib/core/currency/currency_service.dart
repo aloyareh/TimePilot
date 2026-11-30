@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
 
@@ -132,11 +131,3 @@ class CurrencyService {
     }
   }
 }
-
-final currencyServiceProvider = Provider<CurrencyService>(
-  (ref) => CurrencyService(),
-);
-
-final ratesProvider = FutureProvider<RateTable>(
-  (ref) => ref.read(currencyServiceProvider).getRates(),
-);

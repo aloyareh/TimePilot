@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:get/get.dart';
 
+import '../../core/navigation.dart';
 import '../../core/theme/app_theme.dart';
 import 'auth_controller.dart';
-import '../../core/navigation.dart';
 
 final _usernameRe = RegExp(r'^[a-z0-9_.]{3,30}$');
 
@@ -13,14 +13,14 @@ void _showAuthSuccess(String text) {
     ..showSnackBar(SnackBar(content: Text(text)));
 }
 
-class LoginPage extends ConsumerStatefulWidget {
+class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
   @override
-  ConsumerState<LoginPage> createState() => _LoginPageState();
+  State<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends ConsumerState<LoginPage> {
+class _LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
   final _username = TextEditingController();
   final _password = TextEditingController();
@@ -29,14 +29,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _register = false;
   bool _busy = false;
   bool _obscure = true;
-  bool _bioEnabled = false;
   String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadBiometricFlag();
-  }
 
   @override
   void dispose() {
@@ -46,19 +39,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     super.dispose();
   }
 
-  Future<void> _loadBiometricFlag() async {
-    final enabled = await ref.read(authRepositoryProvider).isBiometricEnabled();
-    if (!mounted) return;
-    setState(() => _bioEnabled = enabled);
-  }
-
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() {
       _busy = true;
       _error = null;
     });
-    final ctrl = ref.read(authControllerProvider.notifier);
+    final ctrl = Get.find<AuthController>();
     final username = _username.text.trim();
     final name = _fullName.text.trim();
     final err = _register
@@ -71,22 +58,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     if (err == null) {
       _showAuthSuccess(_register ? 'Akun berhasil dibuat.' : 'Berhasil masuk.');
     }
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _error = err;
-    });
-  }
-
-  Future<void> _biometric() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final err = await ref
-        .read(authControllerProvider.notifier)
-        .loginWithBiometric();
-    if (err == null) _showAuthSuccess('Berhasil masuk.');
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -143,7 +114,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
   }
 
-  Widget _errorBox(ColorScheme scheme) {
+  Widget _errorBox() {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.s12),
       decoration: BoxDecoration(
@@ -170,7 +141,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -273,7 +243,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ),
                           if (_error != null) ...[
                             const SizedBox(height: AppSpacing.s16),
-                            _errorBox(scheme),
+                            _errorBox(),
                           ],
                           const SizedBox(height: AppSpacing.s24),
                           FilledButton(
@@ -289,14 +259,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   )
                                 : Text(_register ? 'Daftar' : 'Masuk'),
                           ),
-                          if (!_register && _bioEnabled) ...[
-                            const SizedBox(height: AppSpacing.s12),
-                            OutlinedButton.icon(
-                              onPressed: _busy ? null : _biometric,
-                              icon: const Icon(Icons.fingerprint),
-                              label: const Text('Masuk dengan biometrik'),
-                            ),
-                          ],
                         ],
                       ),
                     ),

@@ -1,16 +1,11 @@
 import 'dart:typed_data';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'alarm_sound.dart';
 
 import '../time/time_service.dart';
-
-final notificationServiceProvider = Provider<NotificationService>(
-  (ref) => NotificationService(),
-);
 
 /// Alarm/pengingat terjadwal (PBI-13). API ditulis untuk
 /// flutter_local_notifications 22.x (parameter bernama).

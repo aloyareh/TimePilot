@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:get/get.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/notifications/notification_service.dart';
@@ -7,18 +7,19 @@ import '../../core/theme/app_theme.dart';
 import '../../core/time/time_service.dart';
 import '../../data/local/models/client.dart';
 import '../../data/local/models/task.dart';
-import 'task_providers.dart';
+import '../profile/profile_controller.dart';
+import 'task_controller.dart';
 
-class TaskFormPage extends ConsumerStatefulWidget {
+class TaskFormPage extends StatefulWidget {
   const TaskFormPage({super.key, this.task});
 
   final Task? task;
 
   @override
-  ConsumerState<TaskFormPage> createState() => _TaskFormPageState();
+  State<TaskFormPage> createState() => _TaskFormPageState();
 }
 
-class _TaskFormPageState extends ConsumerState<TaskFormPage> {
+class _TaskFormPageState extends State<TaskFormPage> {
   final _formKey = GlobalKey<FormState>();
   final _title = TextEditingController();
 
@@ -29,6 +30,10 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
   bool _busy = false;
 
   bool get _editing => widget.task != null;
+
+  ClientsController get _clientsCtrl => Get.find<ClientsController>();
+  TasksController get _tasksCtrl => Get.find<TasksController>();
+  ProfileController get _profileCtrl => Get.find<ProfileController>();
 
   @override
   void initState() {
@@ -56,7 +61,7 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
 
   Client? _clientById(String? id) {
     if (id == null) return null;
-    for (final c in ref.read(clientsProvider)) {
+    for (final c in _clientsCtrl.clients) {
       if (c.id == id) return c;
     }
     return null;
@@ -119,7 +124,7 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
     if (client == null) return null;
     final utc = _deadlineUtc(client);
     if (utc == null) return null;
-    final home = ref.read(homeZoneProvider);
+    final home = _profileCtrl.homeZone;
     final d = TimeService.dual(
       utc,
       homeZone: home,
@@ -130,8 +135,6 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
         : 'Klien: ${d.client}\nKamu: ${d.home}';
   }
 
-  /// Pesan error jika waktu yang dipilih sudah lewat menurut zona klien.
-  /// Saat mengubah tugas, hanya divalidasi bila deadline diubah.
   String? _pastError(Client? client) {
     if (client == null) return null;
     final utc = _deadlineUtc(client);
@@ -178,12 +181,12 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
       updatedAt: now,
     );
     try {
-      final svc = ref.read(notificationServiceProvider);
+      final svc = Get.find<NotificationService>();
       await svc.init();
       await svc.requestPermissions();
     } catch (_) {}
-    await ref.read(tasksProvider.notifier).save(task);
-    if (mounted) Navigator.of(context).pop();
+    await _tasksCtrl.save(task);
+    if (mounted) Get.back<void>();
   }
 
   Widget _infoBox({
@@ -210,177 +213,180 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    final clients = ref.watch(clientsProvider);
     final theme = Theme.of(context);
-    final preview = _preview();
-    final dateText = _date == null
-        ? 'Pilih tanggal'
-        : '${_date!.day.toString().padLeft(2, '0')}/'
-              '${_date!.month.toString().padLeft(2, '0')}/${_date!.year}';
-    final timeText = _time == null ? 'Pilih jam' : _time!.format(context);
-    final client = _clientById(_clientId);
-    final pastError = _pastError(client);
-
     return Scaffold(
       appBar: AppBar(title: Text(_editing ? 'Ubah tugas' : 'Tugas baru')),
-      body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.all(AppSpacing.s16),
-            children: [
-              _FormSection(
-                title: 'Detail Tugas',
-                children: [
-                  TextFormField(
-                    controller: _title,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(
-                      labelText: 'Judul tugas / meeting',
-                      prefixIcon: Icon(Icons.assignment_outlined),
+      body: Obx(() {
+        final clients = _clientsCtrl.clients;
+        final preview = _preview();
+        final dateText = _date == null
+            ? 'Pilih tanggal'
+            : '${_date!.day.toString().padLeft(2, '0')}/'
+                  '${_date!.month.toString().padLeft(2, '0')}/${_date!.year}';
+        final timeText = _time == null ? 'Pilih jam' : _time!.format(context);
+        final client = _clientById(_clientId);
+        final pastError = _pastError(client);
+
+        return SafeArea(
+          child: Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.all(AppSpacing.s16),
+              children: [
+                _FormSection(
+                  title: 'Detail Tugas',
+                  children: [
+                    TextFormField(
+                      controller: _title,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Judul tugas / meeting',
+                        prefixIcon: Icon(Icons.assignment_outlined),
+                      ),
+                      validator: (v) => (v ?? '').trim().isEmpty
+                          ? 'Judul wajib diisi.'
+                          : null,
                     ),
-                    validator: (v) =>
-                        (v ?? '').trim().isEmpty ? 'Judul wajib diisi.' : null,
-                  ),
-                  const SizedBox(height: AppSpacing.s16),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey(_clientId),
-                    isExpanded: true,
-                    initialValue: clients.any((c) => c.id == _clientId)
-                        ? _clientId
-                        : null,
-                    decoration: const InputDecoration(
-                      labelText: 'Klien',
-                      prefixIcon: Icon(Icons.business_center_outlined),
+                    const SizedBox(height: AppSpacing.s16),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey(_clientId),
+                      isExpanded: true,
+                      initialValue: clients.any((c) => c.id == _clientId)
+                          ? _clientId
+                          : null,
+                      decoration: const InputDecoration(
+                        labelText: 'Klien',
+                        prefixIcon: Icon(Icons.business_center_outlined),
+                      ),
+                      items: [
+                        for (final c in clients)
+                          DropdownMenuItem(
+                            value: c.id,
+                            child: Text(
+                              '${c.name} (${AppZones.label(c.timezoneId)})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) => setState(() => _clientId = v),
                     ),
-                    items: [
-                      for (final c in clients)
-                        DropdownMenuItem(
-                          value: c.id,
-                          child: Text(
-                            '${c.name} (${AppZones.label(c.timezoneId)})',
-                            overflow: TextOverflow.ellipsis,
+                    if (clients.isEmpty) ...[
+                      const SizedBox(height: AppSpacing.s12),
+                      _infoBox(
+                        icon: Icons.info_outline,
+                        color: AppColors.warning,
+                        child: Text(
+                          'Belum ada klien. Tambahkan klien lewat Ubah persona '
+                          'di tab Profile, lalu kembali ke sini.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppColors.navy,
                           ),
                         ),
-                    ],
-                    onChanged: (v) => setState(() => _clientId = v),
-                  ),
-                  if (clients.isEmpty) ...[
-                    const SizedBox(height: AppSpacing.s12),
-                    _infoBox(
-                      icon: Icons.info_outline,
-                      color: AppColors.warning,
-                      child: Text(
-                        'Belum ada klien. Tambahkan klien lewat Ubah persona '
-                        'di tab Profile, lalu kembali ke sini.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.navy,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: AppSpacing.s16),
-              _FormSection(
-                title: client == null
-                    ? 'Jadwal (zona waktu klien)'
-                    : 'Jadwal (waktu ${AppZones.label(client.timezoneId)})',
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _pickDate,
-                          icon: const Icon(Icons.calendar_today, size: 18),
-                          label: Text(dateText),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.s12),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _pickTime,
-                          icon: const Icon(Icons.schedule, size: 18),
-                          label: Text(timeText),
-                        ),
                       ),
                     ],
-                  ),
-                  if (pastError != null) ...[
-                    const SizedBox(height: AppSpacing.s12),
-                    _infoBox(
-                      icon: Icons.error_outline,
-                      color: AppColors.error,
-                      child: Text(
-                        pastError,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: AppColors.error,
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (preview != null) ...[
-                    const SizedBox(height: AppSpacing.s12),
-                    _infoBox(
-                      icon: Icons.public,
-                      color: AppColors.blue,
-                      child: Text(preview, style: theme.textTheme.bodyMedium),
-                    ),
-                  ],
-                ],
-              ),
-              if (_editing) ...[
-                const SizedBox(height: AppSpacing.s16),
-                _FormSection(
-                  title: 'Status',
-                  children: [
-                    SegmentedButton<String>(
-                      style: SegmentedButton.styleFrom(
-                        selectedBackgroundColor: AppColors.blue.withValues(
-                          alpha: 0.12,
-                        ),
-                        selectedForegroundColor: AppColors.blue,
-                      ),
-                      segments: const [
-                        ButtonSegment(
-                          value: TaskStatus.todo,
-                          label: Text('Belum'),
-                        ),
-                        ButtonSegment(
-                          value: TaskStatus.inProgress,
-                          label: Text('Berjalan'),
-                        ),
-                        ButtonSegment(
-                          value: TaskStatus.done,
-                          label: Text('Selesai'),
-                        ),
-                      ],
-                      selected: {_status},
-                      onSelectionChanged: (s) =>
-                          setState(() => _status = s.first),
-                    ),
                   ],
                 ),
-              ],
-              const SizedBox(height: AppSpacing.s24),
-              FilledButton(
-                onPressed: _busy ? null : _save,
-                child: _busy
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
+                const SizedBox(height: AppSpacing.s16),
+                _FormSection(
+                  title: client == null
+                      ? 'Jadwal (zona waktu klien)'
+                      : 'Jadwal (waktu ${AppZones.label(client.timezoneId)})',
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _pickDate,
+                            icon: const Icon(Icons.calendar_today, size: 18),
+                            label: Text(dateText),
+                          ),
                         ),
-                      )
-                    : const Text('Simpan'),
-              ),
-              const SizedBox(height: AppSpacing.s16),
-            ],
+                        const SizedBox(width: AppSpacing.s12),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _pickTime,
+                            icon: const Icon(Icons.schedule, size: 18),
+                            label: Text(timeText),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (pastError != null) ...[
+                      const SizedBox(height: AppSpacing.s12),
+                      _infoBox(
+                        icon: Icons.error_outline,
+                        color: AppColors.error,
+                        child: Text(
+                          pastError,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (preview != null) ...[
+                      const SizedBox(height: AppSpacing.s12),
+                      _infoBox(
+                        icon: Icons.public,
+                        color: AppColors.blue,
+                        child: Text(preview, style: theme.textTheme.bodyMedium),
+                      ),
+                    ],
+                  ],
+                ),
+                if (_editing) ...[
+                  const SizedBox(height: AppSpacing.s16),
+                  _FormSection(
+                    title: 'Status',
+                    children: [
+                      SegmentedButton<String>(
+                        style: SegmentedButton.styleFrom(
+                          selectedBackgroundColor: AppColors.blue.withValues(
+                            alpha: 0.12,
+                          ),
+                          selectedForegroundColor: AppColors.blue,
+                        ),
+                        segments: const [
+                          ButtonSegment(
+                            value: TaskStatus.todo,
+                            label: Text('Belum'),
+                          ),
+                          ButtonSegment(
+                            value: TaskStatus.inProgress,
+                            label: Text('Berjalan'),
+                          ),
+                          ButtonSegment(
+                            value: TaskStatus.done,
+                            label: Text('Selesai'),
+                          ),
+                        ],
+                        selected: {_status},
+                        onSelectionChanged: (s) =>
+                            setState(() => _status = s.first),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.s24),
+                FilledButton(
+                  onPressed: _busy ? null : _save,
+                  child: _busy
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Simpan'),
+                ),
+                const SizedBox(height: AppSpacing.s16),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      }),
     );
   }
 }

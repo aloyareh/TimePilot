@@ -3,7 +3,7 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
-import 'cafe_llm_service.dart';
+import 'cafe_model.dart';
 
 /// Tempat kerja nyata di sekitar koordinat, dari OpenStreetMap lewat Overpass API
 /// (gratis, tanpa kunci). Data bergantung pada kontribusi pengguna OSM, jadi

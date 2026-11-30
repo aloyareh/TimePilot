@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:time_pilot/data/local/models/task.dart';
-import 'package:time_pilot/features/tasks/task_providers.dart';
+import 'package:time_pilot/features/tasks/task_controller.dart';
 
 Task _task(String id, DateTime deadline, {String status = TaskStatus.todo}) =>
     Task(

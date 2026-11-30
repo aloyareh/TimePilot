@@ -106,8 +106,4 @@ class AuthRepository {
     await _storage.save(res['token'] as String, user);
     return user;
   }
-
-  Future<bool> isBiometricEnabled() => _storage.readBiometricEnabled();
-  Future<void> setBiometricEnabled(bool value) =>
-      _storage.saveBiometricEnabled(value);
 }

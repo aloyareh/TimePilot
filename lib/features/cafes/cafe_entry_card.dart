@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../core/theme/app_theme.dart';
 import 'cafe_recommendation_page.dart';
@@ -20,19 +21,15 @@ class CafeEntryCard extends StatelessWidget {
         ),
         child: InkWell(
           borderRadius: radius,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const CafeRecommendationPage(),
-            ),
-          ),
+          onTap: () => Get.to(() => const CafeRecommendationPage()),
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.s16),
             child: Row(
               children: [
-                SizedBox(
+                const SizedBox(
                   width: 32,
                   height: 32,
-                  child: const Icon(
+                  child: Icon(
                     Icons.local_cafe_outlined,
                     color: Colors.white,
                     size: 26,
@@ -54,10 +51,10 @@ class CafeEntryCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.s12),
-                SizedBox(
+                const SizedBox(
                   width: 36,
                   height: 36,
-                  child: const Icon(Icons.chevron_right, color: AppColors.navy),
+                  child: Icon(Icons.chevron_right, color: AppColors.navy),
                 ),
               ],
             ),

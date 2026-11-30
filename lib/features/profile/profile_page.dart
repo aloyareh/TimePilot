@@ -1,18 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:get/get.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/time/time_service.dart';
 import '../auth/auth_controller.dart';
-import '../auth/biometric_toggle_tile.dart';
-import '../blockchain/blockchain_page.dart';
+import 'alarm_sound_tile.dart';
 import 'client_list_section.dart';
 import 'persona_setup_page.dart';
 import 'profile_avatar.dart';
-import 'profile_providers.dart';
-import 'alarm_sound_tile.dart';
+import 'profile_controller.dart';
 
-class ProfilePage extends ConsumerWidget {
+class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
 
   BoxDecoration get _cardDecoration => BoxDecoration(
@@ -21,21 +19,10 @@ class ProfilePage extends ConsumerWidget {
     boxShadow: AppShadows.soft,
   );
 
-  void _openPersona(BuildContext context) => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => const PersonaSetupPage(onboarding: false),
-    ),
-  );
+  void _openPersona() =>
+      Get.to(() => const PersonaSetupPage(onboarding: false));
 
-  void _openBlockchain(BuildContext context) => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => const BlockchainPage()));
-
-  Widget _personaCard(
-    BuildContext context,
-    ThemeData theme,
-    String role,
-    String zone,
-  ) {
+  Widget _personaCard(ThemeData theme, String role, String zone) {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.s16),
       decoration: _cardDecoration,
@@ -70,7 +57,7 @@ class ProfilePage extends ConsumerWidget {
           _InfoRow(icon: Icons.schedule, label: 'Zona waktu', value: zone),
           const SizedBox(height: AppSpacing.s16),
           OutlinedButton.icon(
-            onPressed: () => _openPersona(context),
+            onPressed: _openPersona,
             icon: const Icon(Icons.edit_outlined, size: 18),
             label: const Text('Ubah persona'),
           ),
@@ -79,102 +66,69 @@ class ProfilePage extends ConsumerWidget {
     );
   }
 
-  Widget _blockchainCard(BuildContext context, ThemeData theme) {
-    return Container(
-      decoration: _cardDecoration,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.r24),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          onTap: () => _openBlockchain(context),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.s16,
-            vertical: AppSpacing.s4,
-          ),
-          leading: const Icon(Icons.link, color: AppColors.navInactive),
-          title: Text('Blockchain Sesi', style: theme.textTheme.titleSmall),
-          subtitle: Text(
-            'Verifikasi riwayat jam kerja',
-            style: theme.textTheme.bodySmall,
-          ),
-          trailing: const Icon(
-            Icons.chevron_right,
-            color: AppColors.navInactive,
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final user = ref.watch(authControllerProvider).value;
-    final profile = ref.watch(profileProvider);
+    final authCtrl = Get.find<AuthController>();
+    final profileCtrl = Get.find<ProfileController>();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.s16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.s16),
-            decoration: _cardDecoration,
-            child: Row(
-              children: [
-                const ProfileAvatar(radius: 32, editable: true),
-                const SizedBox(width: AppSpacing.s16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        user?.fullName ?? user?.username ?? '-',
-                        style: theme.textTheme.titleLarge,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        '@${user?.username ?? '-'}',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
+      body: Obx(() {
+        final user = authCtrl.user.value;
+        final profile = profileCtrl.profile.value;
+        return ListView(
+          padding: const EdgeInsets.all(AppSpacing.s16),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.s16),
+              decoration: _cardDecoration,
+              child: Row(
+                children: [
+                  const ProfileAvatar(radius: 32, editable: true),
+                  const SizedBox(width: AppSpacing.s16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user?.fullName ?? user?.username ?? '-',
+                          style: theme.textTheme.titleLarge,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          '@${user?.username ?? '-'}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.s16),
-          _personaCard(
-            context,
-            theme,
-            profile?.role ?? '-',
-            profile == null ? '-' : AppZones.label(profile.homeTimezone),
-          ),
-          const SizedBox(height: AppSpacing.s16),
-          ClientListSection(
-            homeZone: profile?.homeTimezone,
-            editable: false,
-            maxVisible: 3,
-          ),
-          const SizedBox(height: AppSpacing.s16),
-          _blockchainCard(context, theme),
-          const SizedBox(height: AppSpacing.s16),
-          Container(
-            decoration: _cardDecoration,
-            clipBehavior: Clip.antiAlias,
-            child: const BiometricToggleTile(),
-          ),
-          const SizedBox(height: AppSpacing.s16),
-          Container(
-            decoration: _cardDecoration,
-            clipBehavior: Clip.antiAlias,
-            child: const AlarmSoundTile(),
-          ),
-          const SizedBox(height: AppSpacing.s16),
-        ],
-      ),
+            const SizedBox(height: AppSpacing.s16),
+            _personaCard(
+              theme,
+              profile?.role ?? '-',
+              profile == null ? '-' : AppZones.label(profile.homeTimezone),
+            ),
+            const SizedBox(height: AppSpacing.s16),
+            ClientListSection(
+              homeZone: profile?.homeTimezone,
+              editable: false,
+              maxVisible: 3,
+            ),
+            const SizedBox(height: AppSpacing.s16),
+            Container(
+              decoration: _cardDecoration,
+              clipBehavior: Clip.antiAlias,
+              child: const AlarmSoundTile(),
+            ),
+            const SizedBox(height: AppSpacing.s16),
+          ],
+        );
+      }),
     );
   }
 }
@@ -204,7 +158,6 @@ class _InfoRow extends StatelessWidget {
             value,
             style: theme.textTheme.titleSmall,
             textAlign: TextAlign.end,
-            overflow: TextOverflow.ellipsis,
           ),
         ),
       ],

@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:time_pilot/data/local/models/client.dart';
 import 'package:time_pilot/data/local/models/task.dart';
-import 'package:time_pilot/features/session/session_providers.dart';
-import 'package:time_pilot/features/tasks/task_providers.dart';
+import 'package:time_pilot/features/session/session_controller.dart';
+import 'package:time_pilot/features/tasks/task_controller.dart';
 
 Task _task(String id, String title, String clientId, String status) => Task(
   id: id,

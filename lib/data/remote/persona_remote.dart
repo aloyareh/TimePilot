@@ -1,4 +1,3 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../local/models/client.dart';
@@ -52,5 +51,3 @@ class PersonaRemote {
     }
   }
 }
-
-final personaRemoteProvider = Provider<PersonaRemote>((ref) => PersonaRemote());

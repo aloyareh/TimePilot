@@ -1,68 +1,72 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:get/get.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/theme/app_theme.dart';
-import 'profile_photo_providers.dart';
+import 'profile_photo_controller.dart';
 
 /// Avatar pengguna. Bila [editable], ketukan membuka menu ubah foto
 /// (kamera, galeri, hapus).
-class ProfileAvatar extends ConsumerWidget {
+class ProfileAvatar extends StatelessWidget {
   const ProfileAvatar({super.key, this.radius = 28, this.editable = false});
 
   final double radius;
   final bool editable;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final photo = ref.watch(profilePhotoProvider).value;
+  Widget build(BuildContext context) {
+    final photoCtrl = Get.find<ProfilePhotoController>();
 
-    final avatar = CircleAvatar(
-      radius: radius,
-      backgroundColor: AppColors.navy,
-      backgroundImage: photo == null ? null : FileImage(photo),
-      child: photo == null
-          ? Icon(Icons.person_rounded, color: Colors.white, size: radius)
-          : null,
-    );
+    return Obx(() {
+      final photo = photoCtrl.photo.value;
+      final avatar = CircleAvatar(
+        radius: radius,
+        backgroundColor: AppColors.navy,
+        backgroundImage: photo == null ? null : FileImage(photo),
+        child: photo == null
+            ? Icon(Icons.person_rounded, color: Colors.white, size: radius)
+            : null,
+      );
 
-    if (!editable) {
-      return avatar;
-    }
+      if (!editable) return avatar;
 
-    return Semantics(
-      button: true,
-      label: 'Ubah foto profil',
-      child: GestureDetector(
-        onTap: () => showProfilePhotoSheet(context, ref),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            avatar,
-            Positioned(
-              right: -2,
-              bottom: -2,
-              child: CircleAvatar(
-                radius: radius * 0.36,
-                backgroundColor: AppColors.blue,
-                child: Icon(
-                  Icons.camera_alt_rounded,
-                  size: radius * 0.38,
-                  color: Colors.white,
+      return Semantics(
+        button: true,
+        label: 'Ubah foto profil',
+        child: GestureDetector(
+          onTap: () => showProfilePhotoSheet(context),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              avatar,
+              Positioned(
+                right: -2,
+                bottom: -2,
+                child: CircleAvatar(
+                  radius: radius * 0.36,
+                  backgroundColor: AppColors.blue,
+                  child: Icon(
+                    Icons.camera_alt_rounded,
+                    size: radius * 0.38,
+                    color: Colors.white,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    );
+      );
+    });
   }
 }
 
+enum _PhotoAction { camera, gallery, delete }
+
 /// Menu bawah: ambil dari kamera, pilih dari galeri, atau hapus foto.
-Future<void> showProfilePhotoSheet(BuildContext context, WidgetRef ref) async {
-  final hasPhoto = ref.read(profilePhotoProvider).value != null;
+Future<void> showProfilePhotoSheet(BuildContext context) async {
+  final photoCtrl = Get.find<ProfilePhotoController>();
+  final hasPhoto = photoCtrl.photo.value != null;
   final action = await showModalBottomSheet<_PhotoAction>(
     context: context,
     showDragHandle: true,
@@ -73,12 +77,12 @@ Future<void> showProfilePhotoSheet(BuildContext context, WidgetRef ref) async {
           ListTile(
             leading: const Icon(Icons.photo_camera_outlined),
             title: const Text('Ambil foto'),
-            onTap: () => Navigator.of(ctx).pop(_PhotoAction.camera),
+            onTap: () => Get.back(result: _PhotoAction.camera),
           ),
           ListTile(
             leading: const Icon(Icons.photo_library_outlined),
             title: Text(hasPhoto ? 'Ganti dari galeri' : 'Pilih dari galeri'),
-            onTap: () => Navigator.of(ctx).pop(_PhotoAction.gallery),
+            onTap: () => Get.back(result: _PhotoAction.gallery),
           ),
           if (hasPhoto)
             ListTile(
@@ -87,33 +91,25 @@ Future<void> showProfilePhotoSheet(BuildContext context, WidgetRef ref) async {
                 'Hapus foto',
                 style: TextStyle(color: AppColors.error),
               ),
-              onTap: () => Navigator.of(ctx).pop(_PhotoAction.delete),
+              onTap: () => Get.back(result: _PhotoAction.delete),
             ),
         ],
       ),
     ),
   );
-  if (action == null || !context.mounted) {
-    return;
-  }
+  if (action == null || !context.mounted) return;
 
   switch (action) {
     case _PhotoAction.camera:
-      await _pick(context, ref, ImageSource.camera);
+      await _pick(context, ImageSource.camera);
     case _PhotoAction.gallery:
-      await _pick(context, ref, ImageSource.gallery);
+      await _pick(context, ImageSource.gallery);
     case _PhotoAction.delete:
-      await _confirmDelete(context, ref);
+      await _confirmDelete(context);
   }
 }
 
-enum _PhotoAction { camera, gallery, delete }
-
-Future<void> _pick(
-  BuildContext context,
-  WidgetRef ref,
-  ImageSource source,
-) async {
+Future<void> _pick(BuildContext context, ImageSource source) async {
   final messenger = ScaffoldMessenger.of(context);
   try {
     final picked = await ImagePicker().pickImage(
@@ -122,9 +118,7 @@ Future<void> _pick(
       maxHeight: 1024,
       imageQuality: 85,
     );
-    if (picked == null) {
-      return; // dibatalkan
-    }
+    if (picked == null) return;
     final cropped = await ImageCropper().cropImage(
       sourcePath: picked.path,
       aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
@@ -145,10 +139,8 @@ Future<void> _pick(
         ),
       ],
     );
-    if (cropped == null) {
-      return;
-    }
-    await ref.read(profilePhotoProvider.notifier).setFromPath(cropped.path);
+    if (cropped == null) return;
+    await Get.find<ProfilePhotoController>().setFromPath(cropped.path);
     messenger.showSnackBar(
       const SnackBar(content: Text('Foto profil diperbarui.')),
     );
@@ -165,7 +157,7 @@ Future<void> _pick(
   }
 }
 
-Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+Future<void> _confirmDelete(BuildContext context) async {
   final messenger = ScaffoldMessenger.of(context);
   final ok = await showDialog<bool>(
     context: context,
@@ -174,19 +166,17 @@ Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
       content: const Text('Avatar akan kembali ke ikon default.'),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
+          onPressed: () => Get.back(result: false),
           child: const Text('Batal'),
         ),
         TextButton(
-          onPressed: () => Navigator.of(ctx).pop(true),
+          onPressed: () => Get.back(result: true),
           child: const Text('Hapus'),
         ),
       ],
     ),
   );
-  if (ok != true) {
-    return;
-  }
-  await ref.read(profilePhotoProvider.notifier).remove();
+  if (ok != true) return;
+  await Get.find<ProfilePhotoController>().remove();
   messenger.showSnackBar(const SnackBar(content: Text('Foto profil dihapus.')));
 }

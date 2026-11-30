@@ -1,30 +1,39 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:get/get.dart';
 
-import '../../core/biometric_service.dart';
 import '../../data/models/app_user.dart';
 import '../../data/repositories/auth_repository.dart';
 
-final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => AuthRepository(),
-);
+/// Controller GetX untuk status autentikasi pengguna (login, register, logout, restore offline).
+class AuthController extends GetxController {
+  AuthController({AuthRepository? repository})
+    : _repo = repository ?? Get.find<AuthRepository>();
 
-final authControllerProvider = AsyncNotifierProvider<AuthController, AppUser?>(
-  AuthController.new,
-);
+  final AuthRepository _repo;
 
-class AuthController extends AsyncNotifier<AppUser?> {
-  AuthRepository get _repo => ref.read(authRepositoryProvider);
+  final user = Rxn<AppUser>();
+  final isRestoring = true.obs;
+
+  String? get currentUserId => user.value?.id;
 
   @override
-  Future<AppUser?> build() async {
-    // Biometrik aktif: jangan masuk otomatis, paksa lewat layar login.
-    if (await _repo.isBiometricEnabled()) return null;
-    return _repo.restoreSession();
+  void onInit() {
+    super.onInit();
+    restoreSession();
   }
 
-  Future<String?> login(String username, String password) => _run(
-    () => _repo.login(username: username, password: password),
-  );
+  Future<void> restoreSession() async {
+    isRestoring.value = true;
+    try {
+      user.value = await _repo.restoreSession();
+    } catch (_) {
+      user.value = null;
+    } finally {
+      isRestoring.value = false;
+    }
+  }
+
+  Future<String?> login(String username, String password) =>
+      _run(() => _repo.login(username: username, password: password));
 
   Future<String?> register(
     String username,
@@ -38,37 +47,14 @@ class AuthController extends AsyncNotifier<AppUser?> {
     ),
   );
 
-  Future<String?> loginWithBiometric() async {
-    final bio = ref.read(biometricServiceProvider);
-    if (!await bio.authenticate('Masuk ke Time Pilot')) {
-      return 'Autentikasi biometrik dibatalkan atau gagal.';
-    }
-    return _run(() async {
-      final user = await _repo.restoreSession();
-      if (user == null) throw const AuthException('SESSION_INVALID');
-      return user;
-    });
-  }
-
-  Future<bool> enableBiometric() async {
-    final bio = ref.read(biometricServiceProvider);
-    if (!await bio.isAvailable()) return false;
-    if (!await bio.authenticate('Aktifkan login biometrik')) return false;
-    await _repo.setBiometricEnabled(true);
-    return true;
-  }
-
-  Future<void> disableBiometric() => _repo.setBiometricEnabled(false);
-
   Future<void> logout() async {
     await _repo.logout();
-    state = const AsyncData(null);
+    user.value = null;
   }
 
   Future<String?> _run(Future<AppUser> Function() action) async {
     try {
-      final user = await action();
-      state = AsyncData(user);
+      user.value = await action();
       return null;
     } on AuthException catch (e) {
       return e.message;

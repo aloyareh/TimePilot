@@ -3,7 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/theme/app_theme.dart';
-import 'cafe_llm_service.dart';
+import 'cafe_model.dart';
 
 /// Peta lokasi pengguna (titik biru) dan tempat-tempat rekomendasi (pin oranye).
 /// Ketuk pin untuk memilih tempat; pin terpilih berwarna biru tua dan namanya

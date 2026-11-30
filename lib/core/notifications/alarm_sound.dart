@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Suara alarm hasil impor pengguna. [uri] adalah alamat `content://` di
@@ -44,10 +43,6 @@ class AlarmSoundStore {
       ? _storage.delete(key: _key)
       : _storage.write(key: _key, value: jsonEncode(sound.toJson()));
 }
-
-final alarmSoundStoreProvider = Provider<AlarmSoundStore>(
-  (ref) => const AlarmSoundStore(),
-);
 
 /// Jembatan ke MainActivity.kt (channel "time_pilot/alarm_sound").
 abstract class AlarmSoundChannel {

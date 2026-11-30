@@ -1,31 +1,35 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:get/get.dart';
 
+import '../../core/currency/currency_controller.dart';
 import '../../core/currency/currency_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/time/time_service.dart';
 import '../../data/local/models/client.dart';
 import '../../data/local/models/task.dart';
 import '../auth/auth_controller.dart';
-import '../blockchain/blockchain_page.dart';
 import '../cafes/cafe_entry_card.dart';
-import '../chat/chat_entry_card.dart';
+import '../earnings/earnings_controller.dart';
 import '../earnings/earnings_page.dart';
-import '../earnings/earnings_providers.dart';
 import '../profile/persona_setup_page.dart';
+import '../profile/profile_controller.dart';
 import '../session/task_session_page.dart';
+import 'task_controller.dart';
 import 'task_form_page.dart';
-import 'task_providers.dart';
 
-class TaskListPage extends ConsumerStatefulWidget {
+class TaskListPage extends StatefulWidget {
   const TaskListPage({super.key});
 
   @override
-  ConsumerState<TaskListPage> createState() => _TaskListPageState();
+  State<TaskListPage> createState() => _TaskListPageState();
 }
 
-class _TaskListPageState extends ConsumerState<TaskListPage> {
+class _TaskListPageState extends State<TaskListPage> {
   final _search = TextEditingController();
+
+  TasksController get _tasksCtrl => Get.find<TasksController>();
+  ClientsController get _clientsCtrl => Get.find<ClientsController>();
+  ProfileController get _profileCtrl => Get.find<ProfileController>();
 
   @override
   void dispose() {
@@ -103,7 +107,7 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.r12),
       ),
-      onSelected: ref.read(taskSortLatestFirstProvider.notifier).set,
+      onSelected: _tasksCtrl.setSortLatestFirst,
       itemBuilder: (_) => [
         CheckedPopupMenuItem<bool>(
           value: false,
@@ -133,7 +137,6 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
 
   Widget _filters(
     TaskFilter filter,
-    TaskFilterNotifier notifier,
     List<Client> clients,
     bool latestFirst,
   ) {
@@ -148,7 +151,7 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
         children: [
           TextField(
             controller: _search,
-            onChanged: notifier.setQuery,
+            onChanged: _tasksCtrl.setQuery,
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               hintText: 'Cari tugas atau klien\u2026',
@@ -159,7 +162,7 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
                       icon: const Icon(Icons.clear),
                       onPressed: () {
                         _search.clear();
-                        notifier.setQuery('');
+                        _tasksCtrl.setQuery('');
                       },
                     ),
             ),
@@ -170,7 +173,7 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
               _dropdown(
                 label: 'Status',
                 value: filter.status,
-                onChanged: notifier.setStatus,
+                onChanged: _tasksCtrl.setStatusFilter,
                 items: const [
                   DropdownMenuItem(value: null, child: Text('Semua')),
                   DropdownMenuItem(
@@ -191,7 +194,7 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
               _dropdown(
                 label: 'Klien',
                 value: filter.clientId,
-                onChanged: notifier.setClient,
+                onChanged: _tasksCtrl.setClientFilter,
                 items: [
                   const DropdownMenuItem(value: null, child: Text('Semua')),
                   for (final c in clients)
@@ -202,7 +205,7 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
               _dropdown(
                 label: 'Valuta',
                 value: filter.currency,
-                onChanged: notifier.setCurrency,
+                onChanged: _tasksCtrl.setCurrencyFilter,
                 items: [
                   const DropdownMenuItem(value: null, child: Text('Semua')),
                   for (final c in Currencies.all)
@@ -218,7 +221,7 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
     );
   }
 
-  Widget _empty(bool noTasks, TaskFilter filter, TaskFilterNotifier notifier) {
+  Widget _empty(bool noTasks, TaskFilter filter) {
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.s24),
       child: Column(
@@ -241,7 +244,7 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
             TextButton(
               onPressed: () {
                 _search.clear();
-                notifier.reset();
+                _tasksCtrl.resetFilter();
               },
               child: const Text('Reset filter'),
             ),
@@ -254,93 +257,92 @@ class _TaskListPageState extends ConsumerState<TaskListPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final all = ref.watch(tasksProvider);
-    final tasks = ref.watch(filteredTasksProvider);
-    final clients = ref.watch(clientsProvider);
-    final filter = ref.watch(taskFilterProvider);
-    final latestFirst = ref.watch(taskSortLatestFirstProvider);
-    final home = ref.watch(homeZoneProvider);
-    final byId = {for (final c in clients) c.id: c};
-    final notifier = ref.read(taskFilterProvider.notifier);
-
     return Scaffold(
       appBar: AppBar(titleSpacing: AppSpacing.s16, title: _brand(theme)),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => Navigator.of(
-          context,
-        ).push(MaterialPageRoute<void>(builder: (_) => const TaskFormPage())),
+        onPressed: () => Get.to(() => const TaskFormPage()),
         tooltip: 'Tugas baru',
         backgroundColor: AppColors.blue,
         foregroundColor: Colors.white,
         child: const Icon(Icons.add),
       ),
-      body: CustomScrollView(
-        slivers: [
-          const SliverToBoxAdapter(child: _DashboardHeader()),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.s16,
-                AppSpacing.s24,
-                AppSpacing.s16,
-                0,
-              ),
-              child: Row(
-                children: [
-                  Text('Daftar Tugas', style: theme.textTheme.titleMedium),
-                  const SizedBox(width: AppSpacing.s8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.s8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.blue.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(AppRadius.r12),
-                    ),
-                    child: Text(
-                      '${tasks.length}',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: AppColors.blue,
-                        fontWeight: FontWeight.w600,
+      body: Obx(() {
+        final all = _tasksCtrl.tasks;
+        final tasks = _tasksCtrl.filteredTasks;
+        final clients = _clientsCtrl.clients;
+        final filter = _tasksCtrl.filter.value;
+        final latestFirst = _tasksCtrl.sortLatestFirst.value;
+        final home = _profileCtrl.homeZone;
+        final byId = {for (final c in clients) c.id: c};
+
+        return CustomScrollView(
+          slivers: [
+            const SliverToBoxAdapter(child: _DashboardHeader()),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.s16,
+                  AppSpacing.s24,
+                  AppSpacing.s16,
+                  0,
+                ),
+                child: Row(
+                  children: [
+                    Text('Daftar Tugas', style: theme.textTheme.titleMedium),
+                    const SizedBox(width: AppSpacing.s8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.s8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.blue.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(AppRadius.r12),
+                      ),
+                      child: Text(
+                        '${tasks.length}',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: AppColors.blue,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: _filters(filter, notifier, clients, latestFirst),
-          ),
-          if (tasks.isEmpty)
-            SliverToBoxAdapter(
-              child: Center(child: _empty(all.isEmpty, filter, notifier)),
-            )
-          else
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.s16,
-                AppSpacing.s12,
-                AppSpacing.s16,
-                88,
-              ),
-              sliver: SliverList.builder(
-                itemCount: tasks.length,
-                itemBuilder: (context, i) => _TaskCard(
-                  task: tasks[i],
-                  client: byId[tasks[i].clientId],
-                  homeZone: home,
+                  ],
                 ),
               ),
             ),
-        ],
-      ),
+            SliverToBoxAdapter(
+              child: _filters(filter, clients.toList(), latestFirst),
+            ),
+            if (tasks.isEmpty)
+              SliverToBoxAdapter(
+                child: Center(child: _empty(all.isEmpty, filter)),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.s16,
+                  AppSpacing.s12,
+                  AppSpacing.s16,
+                  88,
+                ),
+                sliver: SliverList.builder(
+                  itemCount: tasks.length,
+                  itemBuilder: (context, i) => _TaskCard(
+                    task: tasks[i],
+                    client: byId[tasks[i].clientId],
+                    homeZone: home,
+                  ),
+                ),
+              ),
+          ],
+        );
+      }),
     );
   }
 }
 
-class _DashboardHeader extends ConsumerWidget {
+class _DashboardHeader extends StatelessWidget {
   const _DashboardHeader();
 
   String _duration(int seconds) {
@@ -349,144 +351,141 @@ class _DashboardHeader extends ConsumerWidget {
     return h == 0 ? '${m}m' : '${h}j ${m}m';
   }
 
-  void _push(BuildContext context, Widget page) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final user = ref.watch(authControllerProvider).value;
-    final tasks = ref.watch(tasksProvider);
-    final earnings = ref.watch(earningsProvider);
-    final idrPerUsd = ref.watch(ratesProvider).value?.perUsd['IDR'];
+    final authCtrl = Get.find<AuthController>();
+    final tasksCtrl = Get.find<TasksController>();
+    final earningsCtrl = Get.find<EarningsController>();
+    final currencyCtrl = Get.find<CurrencyController>();
 
-    final name = (user?.fullName ?? user?.username ?? '').trim();
-    final done = tasks.where((t) => t.status == TaskStatus.done).length;
-    final seconds = earnings.fold<int>(0, (a, e) => a + e.totalSeconds);
-    final late = earnings.fold<int>(0, (a, e) => a + e.lateMinutes);
+    return Obx(() {
+      final user = authCtrl.user.value;
+      final tasks = tasksCtrl.tasks;
+      final earnings = earningsCtrl.rows;
+      final idrPerUsd = currencyCtrl.rates.value?.perUsd['IDR'];
 
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.s16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            name.isEmpty ? 'Selamat Datang' : 'Selamat Datang, $name',
-            style: theme.textTheme.headlineSmall,
-          ),
-          const SizedBox(height: AppSpacing.s16),
-          const CafeEntryCard(),
-          const ChatEntryCard(),
-          const SizedBox(height: AppSpacing.s16),
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.s16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(AppRadius.r24),
-              boxShadow: AppShadows.soft,
+      final name = (user?.fullName ?? user?.username ?? '').trim();
+      final done = tasks.where((t) => t.status == TaskStatus.done).length;
+      final seconds = earnings.fold<int>(0, (a, e) => a + e.totalSeconds);
+      final late = earnings.fold<int>(0, (a, e) => a + e.lateMinutes);
+
+      return Padding(
+        padding: const EdgeInsets.all(AppSpacing.s16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              name.isEmpty ? 'Selamat Datang' : 'Selamat Datang, $name',
+              style: theme.textTheme.headlineSmall,
             ),
-            child: Column(
+            const SizedBox(height: AppSpacing.s16),
+            const CafeEntryCard(),
+            const SizedBox(height: AppSpacing.s16),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.s16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(AppRadius.r24),
+                boxShadow: AppShadows.soft,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Ringkasan Statistik',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.s12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _StatTile(
+                          icon: Icons.check_rounded,
+                          color: AppColors.success,
+                          label: 'Tugas Selesai',
+                          value: '$done / ${tasks.length}',
+                          unit: 'Tugas',
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.s12),
+                      Expanded(
+                        child: _StatTile(
+                          icon: Icons.schedule_rounded,
+                          color: AppColors.error,
+                          label: 'Keterlambatan',
+                          value: '$late',
+                          unit: 'Menit',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.s12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _StatTile(
+                          icon: Icons.timer_outlined,
+                          color: AppColors.blue,
+                          label: 'Waktu Kerja',
+                          value: _duration(seconds),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.s12),
+                      Expanded(
+                        child: _StatTile(
+                          icon: Icons.currency_exchange_rounded,
+                          color: AppColors.warning,
+                          label: 'Kurs 1 USD',
+                          value: idrPerUsd == null
+                              ? '-'
+                              : formatMoney(idrPerUsd, Currencies.idr),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s24),
+            Text('Menu Utama', style: theme.textTheme.titleMedium),
+            const SizedBox(height: AppSpacing.s12),
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Ringkasan Statistik', style: theme.textTheme.titleMedium),
-                const SizedBox(height: AppSpacing.s12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatTile(
-                        icon: Icons.check_rounded,
-                        color: AppColors.success,
-                        label: 'Tugas Selesai',
-                        value: '$done / ${tasks.length}',
-                        unit: 'Tugas',
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.s12),
-                    Expanded(
-                      child: _StatTile(
-                        icon: Icons.schedule_rounded,
-                        color: AppColors.error,
-                        label: 'Keterlambatan',
-                        value: '$late',
-                        unit: 'Menit',
-                      ),
-                    ),
-                  ],
+                Expanded(
+                  child: _MenuTile(
+                    icon: Icons.add_rounded,
+                    color: AppColors.blue,
+                    title: 'Tambah Tugas',
+                    onTap: () => Get.to(() => const TaskFormPage()),
+                  ),
                 ),
-                const SizedBox(height: AppSpacing.s12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatTile(
-                        icon: Icons.timer_outlined,
-                        color: AppColors.blue,
-                        label: 'Waktu Kerja',
-                        value: _duration(seconds),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.s12),
-                    Expanded(
-                      child: _StatTile(
-                        icon: Icons.currency_exchange_rounded,
-                        color: AppColors.warning,
-                        label: 'Kurs 1 USD',
-                        value: idrPerUsd == null
-                            ? '-'
-                            : formatMoney(idrPerUsd, Currencies.idr),
-                      ),
-                    ),
-                  ],
+                const SizedBox(width: AppSpacing.s8),
+                Expanded(
+                  child: _MenuTile(
+                    icon: Icons.payments_outlined,
+                    color: AppColors.success,
+                    title: 'Pendapatan',
+                    onTap: () => Get.to(() => const EarningsPage()),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s8),
+                Expanded(
+                  child: _MenuTile(
+                    icon: Icons.person_outline_rounded,
+                    color: AppColors.orange,
+                    title: 'Atur Persona',
+                    onTap: () =>
+                        Get.to(() => const PersonaSetupPage(onboarding: false)),
+                  ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: AppSpacing.s24),
-          Text('Menu Utama', style: theme.textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.s12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _MenuTile(
-                  icon: Icons.add_rounded,
-                  color: AppColors.blue,
-                  title: 'Tambah Tugas',
-                  onTap: () => _push(context, const TaskFormPage()),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.s8),
-              Expanded(
-                child: _MenuTile(
-                  icon: Icons.payments_outlined,
-                  color: AppColors.success,
-                  title: 'Pendapatan',
-                  onTap: () => _push(context, const EarningsPage()),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.s8),
-              Expanded(
-                child: _MenuTile(
-                  icon: Icons.person_outline_rounded,
-                  color: AppColors.orange,
-                  title: 'Atur Persona',
-                  onTap: () =>
-                      _push(context, const PersonaSetupPage(onboarding: false)),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.s8),
-              Expanded(
-                child: _MenuTile(
-                  icon: Icons.link,
-                  color: AppColors.navy,
-                  title: 'Blockchain',
-                  onTap: () => _push(context, const BlockchainPage()),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+          ],
+        ),
+      );
+    });
   }
 }
 
@@ -640,7 +639,7 @@ class _MenuTile extends StatelessWidget {
   }
 }
 
-class _TaskCard extends ConsumerWidget {
+class _TaskCard extends StatelessWidget {
   const _TaskCard({
     required this.task,
     required this.client,
@@ -651,7 +650,7 @@ class _TaskCard extends ConsumerWidget {
   final Client? client;
   final String homeZone;
 
-  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+  Future<void> _confirmDelete(BuildContext context) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -659,23 +658,24 @@ class _TaskCard extends ConsumerWidget {
         content: Text('"${task.title}" akan dihapus beserta alarmnya.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
+            onPressed: () => Get.back(result: false),
             child: const Text('Batal'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
+            onPressed: () => Get.back(result: true),
             style: TextButton.styleFrom(foregroundColor: AppColors.error),
             child: const Text('Hapus'),
           ),
         ],
       ),
     );
-    if (ok == true) await ref.read(tasksProvider.notifier).remove(task.id);
+    if (ok == true) await Get.find<TasksController>().remove(task.id);
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tasksCtrl = Get.find<TasksController>();
     final done = task.status == TaskStatus.done;
     final running = task.status == TaskStatus.inProgress;
     final overdue =
@@ -693,14 +693,13 @@ class _TaskCard extends ConsumerWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: AppSpacing.s8),
       child: ListTile(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => TaskFormPage(task: task)),
-        ),
+        onTap: () => Get.to(() => TaskFormPage(task: task)),
         leading: Checkbox(
           value: done,
-          onChanged: (v) => ref
-              .read(tasksProvider.notifier)
-              .setStatus(task, v == true ? TaskStatus.done : TaskStatus.todo),
+          onChanged: (v) => tasksCtrl.setStatus(
+            task,
+            v == true ? TaskStatus.done : TaskStatus.todo,
+          ),
         ),
         title: Text(
           task.title,
@@ -756,17 +755,14 @@ class _TaskCard extends ConsumerWidget {
                   color: AppColors.blue,
                 ),
                 tooltip: running ? 'Buka timer' : 'Mulai sesi',
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => TaskSessionPage(taskId: task.id),
-                  ),
-                ),
+                onPressed: () =>
+                    Get.to(() => TaskSessionPage(taskId: task.id)),
               ),
             IconButton(
               icon: const Icon(Icons.delete_outline),
               color: AppColors.navInactive,
               tooltip: 'Hapus',
-              onPressed: () => _confirmDelete(context, ref),
+              onPressed: () => _confirmDelete(context),
             ),
           ],
         ),

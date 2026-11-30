@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'session_storage.dart';
@@ -51,5 +50,3 @@ class PhotoRemote {
     } catch (_) {}
   }
 }
-
-final photoRemoteProvider = Provider<PhotoRemote>((ref) => PhotoRemote());
