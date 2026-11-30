@@ -12,8 +12,6 @@ import '../../data/local/models/profile.dart';
 import '../../data/local/models/task.dart';
 import '../../data/local/models/work_session.dart';
 import '../../data/remote/session_storage.dart';
-import '../blockchain/chain.dart';
-import '../blockchain/chain_repository.dart';
 import '../profile/profile_providers.dart';
 import '../session/session_providers.dart';
 import '../tasks/task_providers.dart';
@@ -30,34 +28,26 @@ class SyncResult {
   const SyncResult({
     this.pushedTasks = 0,
     this.pushedSessions = 0,
-    this.pushedBlocks = 0,
     this.pulledTasks = 0,
     this.pulledSessions = 0,
-    this.pulledBlocks = 0,
     this.pulledPersona = 0,
-    this.chainConflicts = const [],
     this.staleAlarmTaskIds = const [],
   });
 
   final int pushedTasks;
   final int pushedSessions;
-  final int pushedBlocks;
   final int pulledTasks;
   final int pulledSessions;
-  final int pulledBlocks;
 
   /// Profil + klien yang diterima dari server.
   final int pulledPersona;
 
-  /// Blok lokal yang berbeda dengan salinan server (kemungkinan manipulasi).
-  final List<int> chainConflicts;
-
   /// Tugas yang dari server sudah selesai/dihapus: alarm lokalnya harus dibatalkan.
   final List<String> staleAlarmTaskIds;
 
-  int get pushed => pushedTasks + pushedSessions + pushedBlocks;
-  int get pulled => pulledTasks + pulledSessions + pulledBlocks + pulledPersona;
-}
+  int get pushed => pushedTasks + pushedSessions;
+  int get pulled => pulledTasks + pulledSessions + pulledPersona;
+  }
 
 /// Sinkronisasi local-first (PBI-22): Hive = sumber utama, Supabase = salinan online.
 ///
@@ -200,51 +190,13 @@ class SyncService {
       await meta.put(k('pull_sessions'), sessionRows.last['server_updated_at'] as String);
     }
 
-    // ------------------------------------------------------------ blockchain
-    final chainRepo = ChainRepository(uid);
-    var local = await chainRepo.all();
-    final remoteBlocks = _rows(
-      await _rpc('app_sync_pull_blocks', {'p_token': token}),
-    ).map(Block.fromJson).toList();
-
-    var pulledBlocks = 0;
-    if (local.isEmpty && remoteBlocks.isNotEmpty) {
-      // Perangkat baru / data lokal hilang: pulihkan dari server bila rantainya valid.
-      if (firstInvalidIndex(remoteBlocks) == null) {
-        for (final b in remoteBlocks) {
-          await chainRepo.put(b);
-        }
-        local = remoteBlocks;
-        pulledBlocks = remoteBlocks.length;
-      }
-    }
-
-    final onServer = {for (final b in remoteBlocks) b.index};
-    final toPush = local.where((b) => !onServer.contains(b.index)).toList();
-    var conflicts = const <int>[];
-    var pushedBlocks = 0;
-    for (var i = 0; i < toPush.length; i += _chunk) {
-      final part = toPush.skip(i).take(_chunk).map((b) => b.toJson()).toList();
-      final res = (await _rpc('app_sync_push_blocks', {
-        'p_token': token,
-        'p_items': part,
-      })) as Map<String, dynamic>;
-      pushedBlocks += (res['inserted'] as num).toInt();
-      conflicts = [...conflicts, ...(res['conflicts'] as List).cast<int>()];
-    }
-    // Blok yang hash-nya berbeda dengan server (bukan hanya yang baru dikirim).
-    final diff = diffChains(local, remoteBlocks);
-    conflicts = {...conflicts, ...diff.mismatched}.toList()..sort();
 
     return SyncResult(
       pushedTasks: dirtyTasks.length,
       pushedSessions: dirtySessions.length,
-      pushedBlocks: pushedBlocks,
       pulledTasks: pulledTasks,
       pulledSessions: pulledSessions,
-      pulledBlocks: pulledBlocks,
       pulledPersona: pulledPersona,
-      chainConflicts: conflicts,
       staleAlarmTaskIds: staleAlarms,
     );
   }
@@ -321,16 +273,6 @@ class SyncService {
     }
     return pulled;
   }
-
-  /// Membandingkan rantai lokal dengan salinan server (untuk tombol "Cek ke server").
-  Future<ChainCheck> compareChain(List<Block> local) async {
-    final token = await _storage.readToken();
-    if (token == null) throw const SyncException('SESSION_INVALID');
-    final server = _rows(
-      await _rpc('app_sync_pull_blocks', {'p_token': token}),
-    ).map(Block.fromJson).toList();
-    return diffChains(local, server);
-  }
 }
 
 final syncServiceProvider = Provider<SyncService>((ref) => SyncService());
@@ -377,7 +319,6 @@ class SyncNotifier extends Notifier<SyncState> {
         ref.invalidate(clientsProvider);
         ref.invalidate(tasksProvider);
         ref.invalidate(sessionProvider);
-        ref.invalidate(chainProvider);
         if (r.staleAlarmTaskIds.isNotEmpty) {
           try {
             final svc = ref.read(notificationServiceProvider);
@@ -396,9 +337,7 @@ class SyncNotifier extends Notifier<SyncState> {
       state = SyncState(
         lastSyncAt: DateTime.now(),
         last: r,
-        error: r.chainConflicts.isEmpty
-            ? null
-            : 'Blok #${r.chainConflicts.join(', #')} berbeda dengan server.',
+        error: null,
       );
     } catch (e) {
       debugPrint('Sync gagal: $e');

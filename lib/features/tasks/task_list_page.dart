@@ -7,7 +7,6 @@ import '../../core/time/time_service.dart';
 import '../../data/local/models/client.dart';
 import '../../data/local/models/task.dart';
 import '../auth/auth_controller.dart';
-import '../blockchain/blockchain_page.dart';
 import '../cafes/cafe_entry_card.dart';
 import '../chat/chat_entry_card.dart';
 import '../earnings/earnings_page.dart';
@@ -471,15 +470,6 @@ class _DashboardHeader extends ConsumerWidget {
                   title: 'Atur Persona',
                   onTap: () =>
                       _push(context, const PersonaSetupPage(onboarding: false)),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.s8),
-              Expanded(
-                child: _MenuTile(
-                  icon: Icons.link,
-                  color: AppColors.navy,
-                  title: 'Blockchain',
-                  onTap: () => _push(context, const BlockchainPage()),
                 ),
               ),
             ],

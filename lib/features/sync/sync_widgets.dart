@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../blockchain/auto_anchor.dart';
 import 'sync_service.dart';
 
 /// Membungkus layar utama: sinkron otomatis saat masuk dan saat aplikasi kembali
@@ -68,13 +67,8 @@ class _SyncLifecycleState extends ConsumerState<SyncLifecycle>
     _syncThenAnchor();
   }
 
-  /// Sinkron dulu; bila berhasil, blok baru dijangkarkan ke blockchain.
   Future<void> _syncThenAnchor() async {
     await ref.read(syncProvider.notifier).sync();
-    if (!mounted) return;
-    if (ref.read(syncProvider).error == null) {
-      await ref.read(autoAnchorProvider).maybeAnchor();
-    }
   }
 
   @override
@@ -99,7 +93,9 @@ class SyncStatusButton extends ConsumerWidget {
       );
     }
     return IconButton(
-      icon: Icon(s.error != null ? Icons.sync_problem : Icons.cloud_sync_outlined),
+      icon: Icon(
+        s.error != null ? Icons.sync_problem : Icons.cloud_sync_outlined,
+      ),
       tooltip: 'Sinkronkan',
       onPressed: () async {
         final messenger = ScaffoldMessenger.of(context);

@@ -5,7 +5,6 @@ import '../../core/theme/app_theme.dart';
 import '../../core/time/time_service.dart';
 import '../auth/auth_controller.dart';
 import '../auth/biometric_toggle_tile.dart';
-import '../blockchain/blockchain_page.dart';
 import 'client_list_section.dart';
 import 'persona_setup_page.dart';
 import 'profile_avatar.dart';
@@ -26,9 +25,6 @@ class ProfilePage extends ConsumerWidget {
       builder: (_) => const PersonaSetupPage(onboarding: false),
     ),
   );
-
-  void _openBlockchain(BuildContext context) => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => const BlockchainPage()));
 
   Widget _personaCard(
     BuildContext context,
@@ -75,34 +71,6 @@ class ProfilePage extends ConsumerWidget {
             label: const Text('Ubah persona'),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _blockchainCard(BuildContext context, ThemeData theme) {
-    return Container(
-      decoration: _cardDecoration,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.r24),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          onTap: () => _openBlockchain(context),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.s16,
-            vertical: AppSpacing.s4,
-          ),
-          leading: const Icon(Icons.link, color: AppColors.navInactive),
-          title: Text('Blockchain Sesi', style: theme.textTheme.titleSmall),
-          subtitle: Text(
-            'Verifikasi riwayat jam kerja',
-            style: theme.textTheme.bodySmall,
-          ),
-          trailing: const Icon(
-            Icons.chevron_right,
-            color: AppColors.navInactive,
-          ),
-        ),
       ),
     );
   }
@@ -158,8 +126,6 @@ class ProfilePage extends ConsumerWidget {
             editable: false,
             maxVisible: 3,
           ),
-          const SizedBox(height: AppSpacing.s16),
-          _blockchainCard(context, theme),
           const SizedBox(height: AppSpacing.s16),
           Container(
             decoration: _cardDecoration,

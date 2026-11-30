@@ -5,7 +5,6 @@ import '../../core/currency/currency_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/local/models/client.dart';
 import '../../data/local/models/work_session.dart';
-import '../blockchain/chain_repository.dart';
 import 'session_money.dart';
 import 'session_providers.dart';
 
@@ -36,8 +35,6 @@ class SessionSummaryPage extends ConsumerWidget {
       currency: c?.currency ?? Currencies.idr,
     );
     final rates = ref.watch(ratesProvider);
-    final chain = ref.watch(chainProvider).value;
-    final block = chain?.where((b) => b.sessionId == session.id).firstOrNull;
 
     Widget row(String label, String value, {bool bold = false, Color? color}) =>
         Padding(
@@ -150,52 +147,6 @@ class SessionSummaryPage extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.s12),
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.s16),
-            decoration: _cardDecoration,
-            child: block == null
-                ? Row(
-                    children: [
-                      const Icon(
-                        Icons.link_off,
-                        color: AppColors.navInactive,
-                        size: 20,
-                      ),
-                      const SizedBox(width: AppSpacing.s12),
-                      Expanded(
-                        child: Text(
-                          'Belum tercatat di blockchain.',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.link,
-                            color: AppColors.blue,
-                            size: 20,
-                          ),
-                          const SizedBox(width: AppSpacing.s8),
-                          Text(
-                            'Tercatat di blockchain, blok #${block.index}',
-                            style: theme.textTheme.titleSmall,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.s8),
-                      SelectableText(
-                        block.hash,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-          ),
-          const SizedBox(height: AppSpacing.s24),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Selesai'),

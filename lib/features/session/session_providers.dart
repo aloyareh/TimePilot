@@ -7,18 +7,16 @@ import '../../core/notifications/notification_service.dart';
 import '../../data/local/models/task.dart';
 import '../../data/local/models/work_session.dart';
 import '../../data/repositories/work_session_repository.dart';
-import '../blockchain/chain_repository.dart';
 import '../profile/profile_providers.dart';
 import '../sync/sync_service.dart';
 import '../tasks/task_providers.dart';
-import 'session_money.dart';
 
 final workSessionRepositoryProvider = Provider<WorkSessionRepository>(
   (ref) => WorkSessionRepository(),
 );
 
-/// Menit terlambat = selisih (dibulatkan ke bawah) antara mulai sesi dan jadwal.
-/// Mulai sebelum/tepat jadwal = 0.
+/// Menit terlambat = selisih (dibulatkan ke bawah) antara mulai sesi dan jadwal
+/// Mulai sebelum/tepat jadwal = 0
 int computeLateMinutes({
   required DateTime startedUtc,
   required DateTime scheduledUtc,
@@ -27,7 +25,7 @@ int computeLateMinutes({
   return startedUtc.difference(scheduledUtc).inMinutes;
 }
 
-/// "01:05:09". Durasi negatif dianggap nol.
+/// "01:05:09". Durasi negatif dianggap nol
 String formatHms(Duration d) {
   final x = d.isNegative ? Duration.zero : d;
   String two(int v) => v.toString().padLeft(2, '0');
@@ -92,18 +90,6 @@ class SessionNotifier extends Notifier<WorkSession?> {
     await _repo.save(finished);
     state = null;
     // Catat ke blockchain (PBI-21). Kegagalan di sini tidak boleh membatalkan sesi.
-    try {
-      final client = ref.read(clientRepositoryProvider).getById(s.clientId);
-      final money = computeSessionMoney(
-        durationSeconds: finished.durationSeconds,
-        lateMinutes: finished.lateMinutes,
-        hourlyRate: client?.hourlyRate ?? 0,
-        currency: client?.currency ?? 'IDR',
-      );
-      await ref.read(chainProvider.notifier).addForSession(finished, money);
-    } catch (e) {
-      logChainError(e);
-    }
     ref.read(challengeClearedProvider.notifier).reset(s.taskId);
     if (markDone) {
       final task = ref.read(taskRepositoryProvider).getById(s.taskId);
